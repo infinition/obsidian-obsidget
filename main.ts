@@ -1,5 +1,17 @@
-import { App, Plugin, PluginSettingTab, Setting, Notice, TFile, normalizePath, MarkdownPostProcessorContext, Modal, MarkdownView, Editor, Menu, requestUrl, DropdownComponent } from 'obsidian';
+import { App, Plugin, PluginSettingTab, Setting, Notice, TFile, normalizePath, MarkdownPostProcessorContext, Modal, MarkdownView, Editor, requestUrl, DropdownComponent } from 'obsidian';
 import { I18N_DICT, Language } from './i18n';
+
+function applyShadowStyles(shadow: ShadowRoot, cssText: string): void {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(cssText);
+    shadow.adoptedStyleSheets = [sheet];
+}
+
+function setShadowHtml(target: HTMLElement, html: string): void {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const nodes = Array.from(doc.body.childNodes).map(node => document.importNode(node, true));
+    target.replaceChildren(...nodes);
+}
 
 interface WidgetPluginSettings {
     galleryPath: string;
@@ -389,7 +401,8 @@ export default class WidgetPlugin extends Plugin {
 
             // Show a placeholder while loading if it's a linked widget
             if (isLinked && !htmlContent) {
-                el.innerHTML = '<div class="widget-loading">Loading widget...</div>';
+                el.empty();
+                el.createDiv({ cls: 'widget-loading', text: 'Loading widget...' });
             }
 
             const sectionInfo = ctx.getSectionInfo(el);
@@ -409,24 +422,15 @@ export default class WidgetPlugin extends Plugin {
             // Apply max width from settings
             const { maxWidthValue, maxWidthUnit } = this.settings;
             if (maxWidthUnit === 'percent' && maxWidthValue < 100) {
-                container.style.maxWidth = `${maxWidthValue}%`;
-                container.style.marginLeft = 'auto';
-                container.style.marginRight = 'auto';
+                container.addClass('widget-container-centered');
+                container.setCssProps({ '--widget-max-width': `${maxWidthValue}%` });
             } else if (maxWidthUnit === 'pixel') {
-                container.style.maxWidth = `${maxWidthValue}px`;
-                container.style.marginLeft = 'auto';
-                container.style.marginRight = 'auto';
+                container.addClass('widget-container-centered');
+                container.setCssProps({ '--widget-max-width': `${maxWidthValue}px` });
             }
 
             // Action Buttons Container
             const btnContainer = container.createDiv({ cls: 'widget-action-buttons' });
-            btnContainer.style.position = 'absolute';
-            btnContainer.style.top = '10px';
-            btnContainer.style.left = '50%';
-            btnContainer.style.transform = 'translateX(-50%)';
-            btnContainer.style.display = 'flex';
-            btnContainer.style.gap = '5px';
-            btnContainer.style.zIndex = '100';
 
             // Helper to create buttons
             const createBtn = (text: string, title: string, onClick: (e: MouseEvent) => void) => {
@@ -580,15 +584,13 @@ export default class WidgetPlugin extends Plugin {
             const shadow = container.attachShadow({ mode: 'open' });
 
             // Add styles
-            const style = document.createElement('style');
-            style.textContent = `
+            applyShadowStyles(shadow, `
                 :host { display: block; position: relative; width: 100%; padding: 4px; box-sizing: border-box; }
                 ${cssContent}
-            `;
-            shadow.appendChild(style);
+            `);
 
-            const innerDiv = document.createElement('div');
-            innerDiv.innerHTML = htmlContent + "<slot></slot>";
+            const innerDiv = createDiv();
+            setShadowHtml(innerDiv, htmlContent + "<slot></slot>");
             shadow.appendChild(innerDiv);
 
             // Per-instance debounce timer
@@ -1440,11 +1442,7 @@ class WidgetGalleryModal extends Modal {
     }
 
     updateClearButton() {
-        if (this.searchQuery.length > 0) {
-            this.clearBtnEl.style.display = 'flex';
-        } else {
-            this.clearBtnEl.style.display = 'none';
-        }
+        this.clearBtnEl.toggleClass('is-visible', this.searchQuery.length > 0);
     }
 
     extractAllTags() {
@@ -1458,7 +1456,7 @@ class WidgetGalleryModal extends Modal {
     }
 
     populateTagDropdown() {
-        this.tagSelectEl.innerHTML = '';
+        this.tagSelectEl.empty();
         const allOption = document.createElement('option');
         allOption.value = "";
         allOption.textContent = `🏷️ ${this.plugin.t('allTags')}`;
@@ -1593,19 +1591,12 @@ class WidgetGalleryModal extends Modal {
 
         // Preview (non-interactive)
         const preview = card.createDiv({ cls: 'widget-preview' });
-        // Set explicit minimum height for the container
-        preview.style.minHeight = '300px';
-        
-        const shadow = preview.attachShadow({ mode: 'open' });
-        const style = document.createElement('style');
-        
-        // CSS injected: Added min-height to :host
-        style.textContent = `:host { display: block; padding: 4px; width: 100%; min-height: 300px; max-width: 100%; overflow: hidden; pointer-events: none; user-select: none; box-sizing: border-box; } * { pointer-events: none !important; max-width: 100%; box-sizing: border-box; } img, video, iframe { max-width: 100%; height: auto; } ${template.css}`;
-        shadow.appendChild(style);
 
-        const innerWrap = document.createElement('div');
-        innerWrap.style.width = '100%';
-        innerWrap.innerHTML = template.html;
+        const shadow = preview.attachShadow({ mode: 'open' });
+        applyShadowStyles(shadow, `:host { display: block; padding: 4px; width: 100%; min-height: 300px; max-width: 100%; overflow: hidden; pointer-events: none; user-select: none; box-sizing: border-box; } * { pointer-events: none !important; max-width: 100%; box-sizing: border-box; } .widget-preview-inner { width: 100%; } img, video, iframe { max-width: 100%; height: auto; } ${template.css}`);
+
+        const innerWrap = createDiv({ cls: 'widget-preview-inner' });
+        setShadowHtml(innerWrap, template.html);
         shadow.appendChild(innerWrap);
 
         // Actions
@@ -2288,13 +2279,7 @@ class WidgetEditorModal extends Modal {
             shadow = this.previewEl.attachShadow({ mode: 'open' });
         }
 
-        let styleEl = shadow.querySelector('style');
-        if (!styleEl) {
-            styleEl = document.createElement('style');
-            shadow.appendChild(styleEl);
-        }
-
-        styleEl.textContent = `
+        applyShadowStyles(shadow, `
             :host { display: block; background: var(--background-primary); padding: 20px; border-radius: 8px; min-height: 100%; color: var(--text-normal); }
             ${this.template.css}
             
@@ -2306,7 +2291,7 @@ class WidgetEditorModal extends Modal {
                 transition: outline 0.2s ease, box-shadow 0.2s ease !important;
                 z-index: 10000 !important;
             }
-        `;
+        `);
 
         if (onlyCss) return;
 
@@ -2314,9 +2299,8 @@ class WidgetEditorModal extends Modal {
         let contentEl = shadow.querySelector('.widget-content');
         if (contentEl) contentEl.remove();
 
-        contentEl = document.createElement('div');
-        contentEl.className = 'widget-content';
-        contentEl.innerHTML = this.template.html;
+        contentEl = createDiv({ cls: 'widget-content' });
+        setShadowHtml(contentEl as HTMLElement, this.template.html);
         shadow.appendChild(contentEl);
 
         this.runPreviewJs(shadow);
@@ -2387,7 +2371,7 @@ class WidgetSettingTab extends PluginSettingTab {
     display(): void {
         const { containerEl } = this;
         containerEl.empty();
-        containerEl.createEl('h2', { text: this.plugin.t('settingsTitle') });
+        new Setting(containerEl).setName(this.plugin.t('settingsTitle')).setHeading();
 
         new Setting(containerEl)
             .setName(this.plugin.t('settingsLanguage'))
@@ -2458,8 +2442,7 @@ class WidgetSettingTab extends PluginSettingTab {
                     }
                 }));
 
-        containerEl.createEl('hr');
-        containerEl.createEl('h3', { text: "Community & Updates" });
+        new Setting(containerEl).setName("Community & updates").setHeading();
 
         new Setting(containerEl)
             .setName(this.plugin.t('settingsGithub'))
@@ -2509,8 +2492,7 @@ class WidgetSettingTab extends PluginSettingTab {
                     btn.setDisabled(false);
                 }));
 
-        containerEl.createEl('hr');
-        containerEl.createEl('h3', { text: "Maintenance" });
+        new Setting(containerEl).setName("Maintenance").setHeading();
 
         new Setting(containerEl)
             .setName(this.plugin.t('updateAllWidgets'))

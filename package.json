@@ -1,6 +1,6 @@
 {
   "name": "obsidian-obsidget",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "description": "Create, manage, and reuse interactive widgets from .ts/.tsx files in Obsidian.",
   "main": "main.js",
   "scripts": {
@@ -11,7 +11,6 @@
   "author": "Fabien Polly (Infinition)",
   "license": "MIT",
   "devDependencies": {
-    "builtin-modules": "^5.0.0",
     "esbuild": "^0.27.2",
     "obsidian": "^1.11.0",
     "typescript": "^5.9.3"

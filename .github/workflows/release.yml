@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -46,7 +48,16 @@ jobs:
             git log "$LAST_TAG"..HEAD --pretty=format:"- %s" >> release_notes.txt
           fi
 
-      # 6️⃣ Create GitHub Release
+      # 6️⃣ Attest build provenance
+      - name: Attest Build Provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      # 7️⃣ Create GitHub Release
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
